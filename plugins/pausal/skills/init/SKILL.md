@@ -23,7 +23,7 @@ Skripte su u `../../scripts/` u odnosu na folder ovog fajla; pozivaj ih apsolutn
    - status osiguranja: `samostalan` (paušal je jedini osnov osiguranja) ili `zaposlen` (radi i kod drugog poslodavca);
    - datum registracije u APR-u;
    - e-mail i telefon za fakture;
-   - dinarski račun (18 cifara, bez crtica) i banka; devizni račun (IBAN, SWIFT) ako postoji;
+   - dinarski račun (18 cifara, bez crtica) i banka; devizni račun (IBAN, SWIFT) ako postoji, uz opcionu adresu banke (`adresa_banke`) i opciju troškova koju agencija traži od platioca (`troskovi`: `SHA`, `OUR` ili `BEN`); oba se ispisuju na deviznoj fakturi;
    - podrazumevani rok plaćanja u danima. Za B2B zakonski maksimum proveri sa `node "$S/propisi.mjs" propis:faktura.rok-placanja-b2b --kupac=b2b` i reci ga uz izvor.
 
 3. **Pravljenje.**

@@ -170,11 +170,21 @@ test('mesto prometa u inostranstvu: samo strani kupac i usluge, oznaka ide u KPO
   assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, drzava: '' } }).join(' '), /stranog kupca/);
   assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, pib: '100000000' } }).join(' '), /stranog kupca/);
   assert.match(proveriNacrt({ ...n, stavke: [{ ...n.stavke[0], vrsta: 'proizvod' }] }).join(' '), /samo za usluge/);
+  const html = renderuj(readFileSync(sablon, 'utf8'), n, agencija);
+  assert.ok(html.indexOf('čl. 12 st. 4') < html.indexOf('Obveznik nije u sistemu PDV-a.'), 'napomena o mestu prometa ide pre korisnikovih');
+  assert.ok(html.includes('recipient&#39;s seat abroad'));
+  assert.ok(!renderuj(readFileSync(sablon, 'utf8'), nacrt(), agencija).includes('čl. 12 st. 4'));
   const ws = radniProstor();
   napraviNacrt(ws, n, { pdf: lazniPdf });
   finalizujNacrt(ws, n);
   const [red] = ucitaj(join(ws, 'Finansije', 'KPO', 'kpo-2026.csv'));
   assert.equal(red.napomena, 'mesto prometa u inostranstvu');
+});
+
+test('devizno plaćanje navodi adresu banke i troškove kad su u agencija.json', () => {
+  const a = { ...agencija, racuni: [agencija.racuni[0], { ...agencija.racuni[1], adresa_banke: 'Bankarska 1, Beograd', troskovi: 'SHA' }] };
+  assert.ok(renderuj(readFileSync(sablon, 'utf8'), nacrt(), a).includes('IBAN RS00000000000000000000 · SWIFT PRIMRSBG · Primer banka, Bankarska 1, Beograd · troškovi / charges SHA'));
+  assert.ok(renderuj(readFileSync(sablon, 'utf8'), { ...nacrt(), jezik: 'sr' }, agencija).includes('SWIFT PRIMRSBG · Primer banka</p>'));
 });
 
 test('nov radni prostor iz template-a nema unapred donetu odluku o kursu', async () => {

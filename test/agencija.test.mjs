@@ -33,3 +33,9 @@ test('nedostajuća i pogrešno oblikovana polja su greške', () => {
     assert.ok(r.greske.some((g) => g.includes(deo)), `${deo}: ${r.greske}`);
   }
 });
+
+test('troškovi deviznog računa su SHA, OUR ili BEN', () => {
+  const sa = (troskovi) => proveriAgenciju({ ...primer, racuni: [primer.racuni[0], { ...primer.racuni[1], troskovi }] }).greske;
+  assert.deepEqual(sa('SHA'), []);
+  assert.match(sa('sha').join(' '), /troskovi/);
+});

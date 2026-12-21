@@ -122,14 +122,22 @@ export function renderuj(sablon, n, a) {
       n.valuta !== 'RSD' && !klauzula ? `<tr><td>${L('Protivvrednost', 'Equivalent')} RSD</td><td class="num">${formatRsd(ukupnoRsd)}</td></tr>` : '',
       `<tr class="grand"><td>${L('Ukupno za plaćanje', 'Total due')} ${klauzula ? 'RSD' : n.valuta}</td><td class="num">${formatRsd(klauzula ? ukupnoRsd : ukupno)}</td></tr>`,
     ].join(''),
-    NAPOMENE: (n.napomene ?? []).map((t) => `<p>${esc(t)}</p>`).join(''),
+    NAPOMENE: [
+      // propis:limit.pdv-inostranstvo; obrnuti obračun po pravu zemlje kupca korisnik dodaje u napomene.
+      ...(n.mesto_prometa === 'inostranstvo' ? [L('Mesto prometa je sedište primaoca u inostranstvu (čl. 12 st. 4 Zakona o PDV).', "Place of supply: the recipient's seat abroad (Art. 12(4) Serbian VAT Act).")] : []),
+      ...(n.napomene ?? []),
+    ].map((t) => `<p>${esc(t)}</p>`).join(''),
     PLACANJE: [
       klauzula ? `<p><strong>${L('Valutna klauzula', 'Currency clause')}:</strong> ${esc(L(
         `cena je iskazana u ${n.valuta}; plaćanje u RSD po srednjem kursu NBS, 1 ${n.valuta} = ${kurs} RSD (kursna lista br. ${n.kursna_lista}).`,
         `prices are stated in ${n.valuta}; payment in RSD at the NBS middle rate, 1 ${n.valuta} = ${kurs} RSD (rate list no. ${n.kursna_lista}).`,
       ))}</p>` : '',
       devizni
-        ? `<p><strong>${L('Plaćanje', 'Payment')}:</strong> IBAN ${esc(devizni.iban)} · SWIFT ${esc(devizni.swift)} · ${esc(devizni.banka)}</p>`
+        ? `<p><strong>${L('Plaćanje', 'Payment')}:</strong> ${esc([
+          `IBAN ${devizni.iban}`, `SWIFT ${devizni.swift}`,
+          [devizni.banka, devizni.adresa_banke].filter(Boolean).join(', '),
+          devizni.troskovi && `${L('troškovi', 'charges')} ${devizni.troskovi}`,
+        ].filter(Boolean).join(' · '))}</p>`
         : `<p><strong>${L('Plaćanje na račun', 'Pay to account')}:</strong> ${esc(rsdRacun?.broj)} · ${esc(rsdRacun?.banka)}</p>`,
     ].join(''),
     PODNOZJE: esc([a.naziv, a.email, a.telefon].filter(Boolean).join(' · ')),

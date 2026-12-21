@@ -31,7 +31,7 @@ Ako KPO za tekuću godinu ne postoji, pitaj da li je ovo prva faktura agencije o
    node "$S/kurs.mjs" <YYYY-MM-DD> EUR
    ```
    Ako se `datumListe` razlikuje od traženog datuma (vikend, praznik), reci to. Ako dohvatanje ne uspe, traži kurs i broj liste od korisnika sa sajta NBS.
-5. **Napomene.** Napomena o PDV-u je praksa, ne propis (`propis:faktura.pdv-napomena`); predloži „Obveznik nije u sistemu PDV-a." i pitaj. Za strane kupce ne dodaji tvrdnje o mestu prometa ni o obrnutom obračunu bez provere. Propis o obaveznim elementima računa za preduzetnika van PDV-a nije pronađen (`propis:faktura.elementi`, NEPROVERENO); šablon ima uobičajene elemente.
+5. **Napomene.** Napomena o PDV-u je praksa, ne propis (`propis:faktura.pdv-napomena`); predloži „Obveznik nije u sistemu PDV-a." i pitaj. Za stranog kupca sa `mesto_prometa` (korak 6) skripta sama dodaje napomenu o mestu prometa; ne ponavljaj je. Napomenu o obrnutom obračunu po pravu zemlje kupca (npr. „Reverse charge") dodaj samo kad je proveriš u propisu te zemlje i navedeš izvor korisniku; ona nije u `propisi.md`. Propis o obaveznim elementima računa za preduzetnika van PDV-a nije pronađen (`propis:faktura.elementi`, NEPROVERENO); šablon ima uobičajene elemente.
 6. **Nacrt.** Napiši JSON u `$WS/Finansije/Fakture/nacrti/nacrt.json`:
    ```json
    {"broj":"2026-1","datum_izdavanja":"2026-10-05","datum_prometa":"2026-09-30","rok_placanja":"2026-11-04",

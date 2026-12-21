@@ -1,7 +1,7 @@
 {
   "name": "pausal",
   "displayName": "Paušal",
-  "version": "2026.12.0",
+  "version": "2026.12.1",
   "description": "Back office paušalca: fakture, KPO knjiga, limiti, obaveze, test samostalnosti i naplata, uz propise sa izvorima.",
   "author": { "name": "Stefan Martinov", "url": "https://github.com/smartinov" },
   "homepage": "https://smartinov.github.io/pausal-agent-skills/",

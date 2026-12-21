@@ -50,6 +50,7 @@ export function proveriAgenciju(a) {
     } else {
       if (!r.iban || !r.swift) greske.push(`${r.valuta} račun traži iban i swift`);
       else if (!ibanKontrola(r.iban)) upozorenja.push(`IBAN za ${r.valuta} ne prolazi kontrolni broj; proveri ga`);
+      if (r.troskovi !== undefined && !['SHA', 'OUR', 'BEN'].includes(r.troskovi)) greske.push(`${r.valuta} račun: troskovi mora biti SHA, OUR ili BEN`);
     }
   }
   return { greske, upozorenja };
