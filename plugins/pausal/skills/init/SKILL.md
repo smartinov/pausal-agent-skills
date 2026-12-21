@@ -24,13 +24,14 @@ Skripte su u `../../scripts/` u odnosu na folder ovog fajla; pozivaj ih apsolutn
    - datum registracije u APR-u;
    - e-mail i telefon za fakture;
    - dinarski račun (18 cifara, bez crtica) i banka; devizni račun (IBAN, SWIFT) ako postoji, uz opcionu adresu banke (`adresa_banke`) i opciju troškova koju agencija traži od platioca (`troskovi`: `SHA`, `OUR` ili `BEN`); oba se ispisuju na deviznoj fakturi;
+   - opciono, za potpis na fakturi: ime odgovornog lica kako stoji ispod linije (`odgovorno_lice`, npr. „Petar Petrović, preduzetnik") i slika potpisa u radnom prostoru (`potpis`, PNG ili JPEG, npr. `Sabloni/potpis.png`); bez njih faktura nema potpisni blok;
    - podrazumevani rok plaćanja u danima. Za B2B zakonski maksimum proveri sa `node "$S/propisi.mjs" propis:faktura.rok-placanja-b2b --kupac=b2b` i reci ga uz izvor.
 
 3. **Pravljenje.**
    ```bash
    node "$S/init.mjs" napravi "<folder>"
    ```
-   Upiši odgovore u `<folder>/agencija.json` (ista polja koja su već u fajlu), pa:
+   Upiši odgovore u `<folder>/agencija.json` (ista polja koja su već u fajlu, plus opciona polja iz upitnika ako ih je korisnik dao), pa:
    ```bash
    node "$S/agencija.mjs" "<folder>/agencija.json"
    ```

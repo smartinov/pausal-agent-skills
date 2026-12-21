@@ -4,6 +4,7 @@ Verzije su CalVer `YYYY.M.N`. Svaka izmena propisa navodi ID-jeve redova koje di
 
 ## Neobjavljeno
 
+- 2026.12.2: Invoice template: two-line sr/en column headers, bold due date and total, and a signature block at the foot of the page. The block appears when `agencija.json` has `odgovorno_lice` or `potpis` (PNG or JPEG in the workspace, embedded in the HTML). Existing workspaces keep their own `Sabloni/faktura.html`.
 - 2026.12.1: An invoice with `mesto_prometa` prints the place-of-supply note (Art. 12(4) Serbian VAT Act) itself. A foreign-currency account in `agencija.json` takes an optional `adresa_banke` and `troskovi` (`SHA`, `OUR`, `BEN`), both shown in the payment line.
 - 2026.12.0: The PDV limit leaves out services supplied abroad (new row `limit.pdv-inostranstvo`); the paušal limit still counts them. A draft with `"mesto_prometa":"inostranstvo"` writes the marker into the KPO note; `kpo.mjs inostranstvo` marks older rows.
 - 2026.10.5: The invoice email template lives in the workspace `AGENTS.md` (section „Mejl uz fakturu") instead of the never-shipped `Sabloni/mail-faktura-*.txt`. Existing workspaces move their text there.

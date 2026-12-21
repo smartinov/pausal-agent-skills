@@ -80,7 +80,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const datum = (iso) => iso.split('-').reverse().join('.');
 const redovi = (parovi) => parovi.filter(([, v]) => v).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
 
-export function renderuj(sablon, n, a) {
+// potpis je data: URI slike potpisa, da HTML ostane ispravan i posle premeštanja iz nacrti/.
+export function renderuj(sablon, n, a, { potpis } = {}) {
   const L = (sr, en) => (n.jezik === 'sr-en' ? `${sr} / ${en}` : sr);
   const { stavke, ukupno, ukupnoRsd } = izracunaj(n);
   const k = n.kupac;
@@ -141,6 +142,9 @@ export function renderuj(sablon, n, a) {
         : `<p><strong>${L('Plaćanje na račun', 'Pay to account')}:</strong> ${esc(rsdRacun?.broj)} · ${esc(rsdRacun?.banka)}</p>`,
     ].join(''),
     PODNOZJE: esc([a.naziv, a.email, a.telefon].filter(Boolean).join(' · ')),
+    POTPIS: potpis || a.odgovorno_lice
+      ? `<div class="line">${potpis ? `<img src="${esc(potpis)}" alt="">` : ''}<span>${esc(a.odgovorno_lice)}</span></div>`
+      : '',
   };
   return sablon.replace(/\{\{([A-Z_]+)\}\}/g, (m, kljuc) => {
     if (!(kljuc in blokovi)) throw new Error(`nepoznat placeholder ${m} u šablonu`);
@@ -211,6 +215,14 @@ export function proveriPravila(ws, n, propisi = parsiraj(readFileSync(PUTANJA, '
   return napomene;
 }
 
+function potpisUri(ws, a) {
+  if (!a.potpis) return '';
+  const put = join(ws, a.potpis);
+  if (!existsSync(put)) throw new Error(`agencija.json: potpis ${a.potpis} ne postoji u radnom prostoru`);
+  const tip = /\.png$/i.test(a.potpis) ? 'image/png' : 'image/jpeg';
+  return `data:${tip};base64,${readFileSync(put).toString('base64')}`;
+}
+
 // HTML sa nacrt-id dobija konačno ime poslednji, tek kad PDF prođe proveru; tako stari PDF
 // nikad ne ostaje uz nov sadržaj.
 export function napraviNacrt(ws, n, { pdf = chromePdf, propisi } = {}) {
@@ -225,7 +237,7 @@ export function napraviNacrt(ws, n, { pdf = chromePdf, propisi } = {}) {
   const tmpHtml = p.nacrt.html.replace(/\.html$/, '.tmp.html');
   const tmpPdf = p.nacrt.pdf.replace(/\.pdf$/, '.tmp.pdf');
   try {
-    writeFileSync(tmpHtml, renderuj(readFileSync(join(ws, 'Sabloni', 'faktura.html'), 'utf8'), n, a));
+    writeFileSync(tmpHtml, renderuj(readFileSync(join(ws, 'Sabloni', 'faktura.html'), 'utf8'), n, a, { potpis: potpisUri(ws, a) }));
     pdf(tmpHtml, tmpPdf);
     renameSync(tmpPdf, p.nacrt.pdf);
     renameSync(tmpHtml, p.nacrt.html);

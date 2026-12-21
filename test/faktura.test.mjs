@@ -187,6 +187,17 @@ test('devizno plaćanje navodi adresu banke i troškove kad su u agencija.json',
   assert.ok(renderuj(readFileSync(sablon, 'utf8'), { ...nacrt(), jezik: 'sr' }, agencija).includes('SWIFT PRIMRSBG · Primer banka</p>'));
 });
 
+test('potpisni blok: bez polja ga nema; slika se ugrađuje kao data URI; nepostojeća slika ruši nacrt', () => {
+  assert.ok(!renderuj(readFileSync(sablon, 'utf8'), nacrt(), agencija).includes('class="line"'));
+  const ws = radniProstor();
+  writeFileSync(join(ws, 'Sabloni', 'potpis.png'), Buffer.from('png'));
+  writeFileSync(join(ws, 'agencija.json'), JSON.stringify({ ...agencija, potpis: 'Sabloni/potpis.png', odgovorno_lice: 'Petar <Petrović>, preduzetnik' }));
+  const html = readFileSync(napraviNacrt(ws, nacrt(), { pdf: lazniPdf }).html, 'utf8');
+  assert.ok(html.includes(`<img src="data:image/png;base64,${Buffer.from('png').toString('base64')}" alt=""><span>Petar &lt;Petrović&gt;, preduzetnik</span>`));
+  writeFileSync(join(ws, 'agencija.json'), JSON.stringify({ ...agencija, potpis: 'Sabloni/nema.jpg' }));
+  assert.throws(() => napraviNacrt(ws, nacrt(), { pdf: lazniPdf }), /nema\.jpg ne postoji/);
+});
+
 test('nov radni prostor iz template-a nema unapred donetu odluku o kursu', async () => {
   const { napravi } = await import('../plugins/pausal/scripts/init.mjs');
   const ws = join(mkdtempSync(join(tmpdir(), 'nov ')), 'agencija');
