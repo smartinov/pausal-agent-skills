@@ -9,15 +9,22 @@
 //   node faktura.mjs storniraj <radni-prostor> <broj> <razlog>
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { uPare, izPara, formatRsd, preracunaj } from './novac.mjs';
-import { finalizuj, storniraj, ucitaj } from './kpo.mjs';
+import { finalizuj, storniraj, ucitaj, INOSTRANSTVO } from './kpo.mjs';
 import { proveriAgenciju } from './agencija.mjs';
 import { izaberi, parsiraj, danasLokalno, PUTANJA } from './propisi.mjs';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+// Nepoznata ili prazna država nije inostranstvo; Srbija u bilo kom pismu ili skraćenici jeste domaća.
+function uInostranstvu(drzava) {
+  if (typeof drzava !== 'string') return false;
+  const d = drzava.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  return d !== '' && !/^(rs|srb)$|srbij|serbi|србиј|сербиј/.test(d);
+}
 
 export function izracunaj(n) {
   const stavke = n.stavke.map((s) => {
@@ -49,6 +56,13 @@ export function proveriNacrt(n) {
   else if (k.tip !== 'b2b') g.push('kupac.tip mora biti b2b');
   for (const p of ['naziv', 'adresa', 'mesto']) if (!k[p]) g.push(`kupac.${p} nedostaje`);
   if (!k.pib && !k.vat_id) g.push('kupac traži pib (domaći) ili vat_id (strani)');
+  if (n.mesto_prometa !== undefined) {
+    if (n.mesto_prometa !== 'inostranstvo') g.push('mesto_prometa može biti samo inostranstvo (propis:limit.pdv-inostranstvo)');
+    else {
+      if (k.pib || !uInostranstvu(k.drzava)) g.push('mesto_prometa inostranstvo traži stranog kupca: kupac.drzava van Srbije i bez domaćeg pib');
+      if ((n.stavke ?? []).some((s) => s.vrsta === 'proizvod')) g.push('mesto_prometa inostranstvo važi samo za usluge; za proizvode mesto prometa određuje drugo pravilo');
+    }
+  }
   if (!Array.isArray(n.stavke) || n.stavke.length === 0) g.push('faktura mora imati bar jednu stavku');
   else n.stavke.forEach((s, i) => {
     if (!s.opis) g.push(`stavka ${i + 1}: nedostaje opis`);
@@ -73,7 +87,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const datum = (iso) => iso.split('-').reverse().join('.');
 const redovi = (parovi) => parovi.filter(([, v]) => v).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
 
-export function renderuj(sablon, n, a) {
+// potpis je data: URI slike potpisa, da HTML ostane ispravan i posle premeštanja iz nacrti/.
+export function renderuj(sablon, n, a, { potpis } = {}) {
   const L = (sr, en) => (n.jezik === 'sr-en' ? `${sr} / ${en}` : sr);
   const { stavke, ukupno, ukupnoRsd } = izracunaj(n);
   const k = n.kupac;
@@ -115,17 +130,28 @@ export function renderuj(sablon, n, a) {
       n.valuta !== 'RSD' && !klauzula ? `<tr><td>${L('Protivvrednost', 'Equivalent')} RSD</td><td class="num">${formatRsd(ukupnoRsd)}</td></tr>` : '',
       `<tr class="grand"><td>${L('Ukupno za plaćanje', 'Total due')} ${klauzula ? 'RSD' : n.valuta}</td><td class="num">${formatRsd(klauzula ? ukupnoRsd : ukupno)}</td></tr>`,
     ].join(''),
-    NAPOMENE: (n.napomene ?? []).map((t) => `<p>${esc(t)}</p>`).join(''),
+    NAPOMENE: [
+      // propis:limit.pdv-inostranstvo; obrnuti obračun po pravu zemlje kupca korisnik dodaje u napomene.
+      ...(n.mesto_prometa === 'inostranstvo' ? [L('Mesto prometa usluge je sedište primaoca u inostranstvu.', "Place of supply: the recipient's seat abroad.")] : []),
+      ...(n.napomene ?? []),
+    ].map((t) => `<p>${esc(t)}</p>`).join(''),
     PLACANJE: [
       klauzula ? `<p><strong>${L('Valutna klauzula', 'Currency clause')}:</strong> ${esc(L(
         `cena je iskazana u ${n.valuta}; plaćanje u RSD po srednjem kursu NBS, 1 ${n.valuta} = ${kurs} RSD (kursna lista br. ${n.kursna_lista}).`,
         `prices are stated in ${n.valuta}; payment in RSD at the NBS middle rate, 1 ${n.valuta} = ${kurs} RSD (rate list no. ${n.kursna_lista}).`,
       ))}</p>` : '',
       devizni
-        ? `<p><strong>${L('Plaćanje', 'Payment')}:</strong> IBAN ${esc(devizni.iban)} · SWIFT ${esc(devizni.swift)} · ${esc(devizni.banka)}</p>`
+        ? `<p><strong>${L('Plaćanje', 'Payment')}:</strong> ${esc([
+          `IBAN ${devizni.iban}`, `SWIFT ${devizni.swift}`,
+          [devizni.banka, devizni.adresa_banke].filter(Boolean).join(', '),
+          devizni.troskovi && `${L('troškovi', 'charges')} ${devizni.troskovi}`,
+        ].filter(Boolean).join(' · '))}</p>`
         : `<p><strong>${L('Plaćanje na račun', 'Pay to account')}:</strong> ${esc(rsdRacun?.broj)} · ${esc(rsdRacun?.banka)}</p>`,
     ].join(''),
     PODNOZJE: esc([a.naziv, a.email, a.telefon].filter(Boolean).join(' · ')),
+    POTPIS: potpis || a.odgovorno_lice
+      ? `<div class="line">${potpis ? `<img src="${esc(potpis)}" alt="">` : ''}<span>${esc(a.odgovorno_lice)}</span></div>`
+      : '',
   };
   return sablon.replace(/\{\{([A-Z_]+)\}\}/g, (m, kljuc) => {
     if (!(kljuc in blokovi)) throw new Error(`nepoznat placeholder ${m} u šablonu`);
@@ -182,18 +208,33 @@ function agencija(ws, n) {
 // Pravilo koje nije provereno, a opisuje praksu, prolazi samo uz odluku korisnika
 // označenu sa odluka:<id> u Memory/odluke.md; disputed, istekla revizija i nepostojeći red blokiraju.
 export function proveriPravila(ws, n, propisi = parsiraj(readFileSync(PUTANJA, 'utf8'))) {
-  const potrebna = n.valuta !== 'RSD' ? ['propis:kpo.kurs-datum'] : [];
+  const potrebna = [
+    ...(n.valuta !== 'RSD' ? ['propis:kpo.kurs-datum'] : []),
+    ...(n.mesto_prometa === 'inostranstvo' ? ['propis:limit.pdv-inostranstvo'] : []),
+  ];
   const odlukePut = join(ws, 'Memory', 'odluke.md');
   const odluke = existsSync(odlukePut) ? readFileSync(odlukePut, 'utf8') : '';
   const napomene = [];
   for (const citat of potrebna) {
-    const r = izaberi(propisi, citat, { datum: n.datum_izdavanja, danas: danasLokalno(), okolnosti: { kupac: n.kupac?.tip } });
+    const datum = citat === 'propis:limit.pdv-inostranstvo' ? n.datum_prometa : n.datum_izdavanja;
+    const r = izaberi(propisi, citat, { datum, danas: danasLokalno(), okolnosti: { kupac: n.kupac?.tip } });
     if (r.status === 'ok') continue;
     const istekao = r.red?.revizija && !(r.red.revizija > danasLokalno());
     if (r.red?.status === 'unverified' && !istekao && odluke.includes(`odluka:${r.id}`)) { napomene.push(`${citat}: NEPROVERENO, primenjena odluka iz odluke.md`); continue; }
     throw new Error(`${citat} je NEPROVERENO (${r.razlog}); potrebna je odluka korisnika u Memory/odluke.md sa oznakom odluka:${r.id}`);
   }
   return napomene;
+}
+
+function potpisUri(ws, a) {
+  if (!a.potpis) return '';
+  const put = join(ws, a.potpis);
+  if (!existsSync(put)) throw new Error(`agencija.json: potpis ${a.potpis} ne postoji u radnom prostoru`);
+  // Simbolički link ne sme da uvuče fajl van radnog prostora u HTML fakture.
+  const koren = realpathSync(ws);
+  if (!realpathSync(put).startsWith(koren + sep)) throw new Error(`agencija.json: potpis ${a.potpis} vodi van radnog prostora`);
+  const tip = /\.png$/i.test(a.potpis) ? 'image/png' : 'image/jpeg';
+  return `data:${tip};base64,${readFileSync(put).toString('base64')}`;
 }
 
 // HTML sa nacrt-id dobija konačno ime poslednji, tek kad PDF prođe proveru; tako stari PDF
@@ -210,7 +251,7 @@ export function napraviNacrt(ws, n, { pdf = chromePdf, propisi } = {}) {
   const tmpHtml = p.nacrt.html.replace(/\.html$/, '.tmp.html');
   const tmpPdf = p.nacrt.pdf.replace(/\.pdf$/, '.tmp.pdf');
   try {
-    writeFileSync(tmpHtml, renderuj(readFileSync(join(ws, 'Sabloni', 'faktura.html'), 'utf8'), n, a));
+    writeFileSync(tmpHtml, renderuj(readFileSync(join(ws, 'Sabloni', 'faktura.html'), 'utf8'), n, a, { potpis: potpisUri(ws, a) }));
     pdf(tmpHtml, tmpPdf);
     renameSync(tmpPdf, p.nacrt.pdf);
     renameSync(tmpHtml, p.nacrt.html);
@@ -245,7 +286,8 @@ export function finalizujNacrt(ws, n, { propisi } = {}) {
     klijent: n.klijent, opis: stavke.map((s) => s.opis).join('; '),
     valuta: n.valuta, iznos_valuta: izPara(ukupno), kurs_nbs: n.kurs ?? '', kursna_lista: n.kursna_lista ?? '',
     prihod_proizvodi_rsd: izPara(proizvodiRsd), prihod_usluge_rsd: izPara(ukupnoRsd - proizvodiRsd), ukupno_rsd: izPara(ukupnoRsd),
-    rok_placanja: n.rok_placanja, datum_naplate: '', status: 'izdata', nacrt_id: id, napomena: n.placanje === 'RSD' ? 'valutna klauzula, plaćanje u RSD' : '',
+    rok_placanja: n.rok_placanja, datum_naplate: '', status: 'izdata', nacrt_id: id,
+    napomena: [n.placanje === 'RSD' && 'valutna klauzula, plaćanje u RSD', n.mesto_prometa === 'inostranstvo' && INOSTRANSTVO].filter(Boolean).join('; '),
   };
   mkdirSync(join(ws, 'Finansije', 'KPO'), { recursive: true });
   return finalizuj(p.kpo, red, () => {

@@ -31,7 +31,7 @@ Ako KPO za tekuću godinu ne postoji, pitaj da li je ovo prva faktura agencije o
    node "$S/kurs.mjs" <YYYY-MM-DD> EUR
    ```
    Ako se `datumListe` razlikuje od traženog datuma (vikend, praznik), reci to. Ako dohvatanje ne uspe, traži kurs i broj liste od korisnika sa sajta NBS.
-5. **Napomene.** Napomena o PDV-u je praksa, ne propis (`propis:faktura.pdv-napomena`); predloži „Obveznik nije u sistemu PDV-a." i pitaj. Za strane kupce ne dodaji tvrdnje o mestu prometa ni o obrnutom obračunu bez provere. Propis o obaveznim elementima računa za preduzetnika van PDV-a nije pronađen (`propis:faktura.elementi`, NEPROVERENO); šablon ima uobičajene elemente.
+5. **Napomene.** Napomena o PDV-u je praksa, ne propis (`propis:faktura.pdv-napomena`); predloži „Obveznik nije u sistemu PDV-a." i pitaj. Za stranog kupca sa `mesto_prometa` (korak 6) skripta sama dodaje napomenu o mestu prometa; ne ponavljaj je. Napomenu o obrnutom obračunu po pravu zemlje kupca (npr. „Reverse charge") dodaj samo kad je proveriš u propisu te zemlje i navedeš izvor korisniku; ona nije u `propisi.md`. Propis o obaveznim elementima računa za preduzetnika van PDV-a nije pronađen (`propis:faktura.elementi`, NEPROVERENO); šablon ima uobičajene elemente.
 6. **Nacrt.** Napiši JSON u `$WS/Finansije/Fakture/nacrti/nacrt.json`:
    ```json
    {"broj":"2026-1","datum_izdavanja":"2026-10-05","datum_prometa":"2026-09-30","rok_placanja":"2026-11-04",
@@ -40,7 +40,7 @@ Ako KPO za tekuću godinu ne postoji, pitaj da li je ovo prva faktura agencije o
     "stavke":[{"opis":"","kolicina":"160","jedinica":"h","cena":"25,00","vrsta":"usluga"}],
     "napomene":["Obveznik nije u sistemu PDV-a."]}
    ```
-   Za RSD fakturu izostavi `kurs` i `kursna_lista`; `jezik` je `sr` ili `sr-en`; `vrsta` je `usluga` ili `proizvod`. Domaći kupac sa cenom u EUR koji plaća u dinarima (valutna klauzula): `"valuta":"EUR"` sa kursom i `"placanje":"RSD"`; faktura tada traži uplatu u RSD na dinarski račun. Zatim:
+   Za RSD fakturu izostavi `kurs` i `kursna_lista`; `jezik` je `sr` ili `sr-en`; `vrsta` je `usluga` ili `proizvod`. Domaći kupac sa cenom u EUR koji plaća u dinarima (valutna klauzula): `"valuta":"EUR"` sa kursom i `"placanje":"RSD"`; faktura tada traži uplatu u RSD na dinarski račun. Usluga stranom poslovnom licu sa sedištem u inostranstvu: `"mesto_prometa":"inostranstvo"` (`propis:limit.pdv-inostranstvo`). Pre toga proveri da stavke nisu izuzetak iz čl. 12 st. 6 navedenog u tom redu propisa (npr. nepokretnosti, prevoz, događaji, iznajmljivanje prevoznih sredstava); ako jesu ili nisi siguran, pitaj i izostavi polje. Skripta odbija polje kad pravilo nije provereno za datum prometa. Inače upisuje oznaku u KPO napomenu: faktura ne ulazi u promet za PDV limit, a i dalje ulazi u promet za paušal (`propis:limit.pausal`). Zatim:
    ```bash
    node "$S/faktura.mjs" nacrt "$WS" "$WS/Finansije/Fakture/nacrti/nacrt.json"
    ```

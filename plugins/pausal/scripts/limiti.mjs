@@ -1,6 +1,7 @@
 // Stanje prometa prema limitima: propis:limit.pausal (kalendarska godina, meri se za pravo
 // na paušal naredne godine; posledica tokom godine: propis:limit.pausal-tokom-godine) i
-// propis:limit.pdv (klizećih 12 meseci). Promet se vodi po datumu prometa, bez storniranih.
+// propis:limit.pdv (klizećih 12 meseci, bez prometa u inostranstvu po propis:limit.pdv-inostranstvo).
+// Promet se vodi po datumu prometa, bez storniranih.
 //
 // CLI: node limiti.mjs <kpo.csv> [<kpo-prethodna.csv> ...] [--danas=YYYY-MM-DD]
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uPare } from './novac.mjs';
 import { izaberi, parsiraj, danasLokalno, PUTANJA } from './propisi.mjs';
-import { ucitaj } from './kpo.mjs';
+import { ucitaj, uInostranstvu } from './kpo.mjs';
 
 // Praksa, ne propis: upozorenje od 70% praga.
 const UPOZORENJE_BP = 7000;
@@ -53,7 +54,15 @@ export function stanje(kpo, propisi, { danas, sada = danasLokalno(), okolnosti =
   const pausal = limit(promet, izaberi(propisi, 'propis:limit.pausal', { datum: danas, danas: sada, okolnosti }), { projekcija });
   pausal.upozorenje = pausal.prag !== null && (pausal.udeoBp >= UPOZORENJE_BP || projekcija > pausal.prag);
 
-  const pdv = limit(zbir(zadnjih12), izaberi(propisi, 'propis:limit.pdv', { datum: danas, danas: sada, okolnosti }));
+  // Pravilo se bira po datumu prometa svakog reda; bez proverenog pravila red ostaje u PDV prometu (oprez).
+  const oznaceni = zadnjih12.filter(uInostranstvu);
+  const neizuzeti = oznaceni.filter((r) => izaberi(propisi, 'propis:limit.pdv-inostranstvo', { datum: r.datum_prometa, danas: sada, okolnosti }).status !== 'ok');
+  const izuzeti = oznaceni.filter((r) => !neizuzeti.includes(r));
+  const ino = izaberi(propisi, 'propis:limit.pdv-inostranstvo', { datum: danas, danas: sada, okolnosti });
+  const pdv = limit(zbir(zadnjih12) - zbir(izuzeti), izaberi(propisi, 'propis:limit.pdv', { datum: danas, danas: sada, okolnosti }), {
+    inostranstvo: { citat: 'propis:limit.pdv-inostranstvo', status: ino.status, razlog: ino.razlog, izuzet: zbir(izuzeti), nije_izuzet: zbir(neizuzeti) },
+    napomena: `${neizuzeti.length ? 'deo prometa sa mestom u inostranstvu NIJE izuzet (pravilo nije provereno za njegov datum prometa)' : 'promet sa mestom u inostranstvu je izuzet'}; isključenje prometa opreme i objekata nije primenjeno automatski`,
+  });
   pdv.upozorenje = pdv.prag !== null && pdv.udeoBp >= UPOZORENJE_BP;
   const nedostaju = godine ? [Number(godina) - 1, Number(godina)].filter((g) => !godine.includes(g)) : [];
   if (nedostaju.length) pdv.nepotpuno = `KPO za ${nedostaju.join(' i ')} nije učitan; promet u 12 meseci može biti veći`;

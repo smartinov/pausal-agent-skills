@@ -11,7 +11,7 @@ Skill-ovi za Claude Code i Codex koji vode back office paušalne agencije u Srbi
 | Skill | Šta radi |
 |---|---|
 | `/pausal:init` | Pravi radni prostor agencije kroz kratak upitnik. |
-| `/pausal:faktura` | B2B faktura (RSD, EUR ili valutna klauzula), kurs NBS, KPO red, nezavisan pregled, storno i ispravka. |
+| `/pausal:faktura` | B2B faktura (RSD, EUR ili valutna klauzula, strani kupac sa mestom prometa u inostranstvu), kurs NBS, KPO red, nezavisan pregled, storno i ispravka. |
 | `/pausal:kpo` | Kumulativ, limiti paušala i PDV-a, projekcija, udeo po klijentu. |
 | `/pausal:klijent` | Podaci klijenta, test samostalnosti, klauzule ugovora. |
 | `/pausal:naplata` | Izvod banke → uparivanje sa fakturama, devizni priliv. |

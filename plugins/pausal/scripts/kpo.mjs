@@ -3,6 +3,7 @@
 //
 // CLI: node kpo.mjs sledeci <kpo.csv> <godina>
 //      node kpo.mjs naplata <kpo.csv> <broj> <YYYY-MM-DD>
+//      node kpo.mjs inostranstvo <kpo.csv> <broj>
 //      node kpo.mjs izvoz <kpo.csv> <izlaz.html>
 import { readFileSync, writeFileSync, renameSync, openSync, closeSync, rmSync, existsSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -16,6 +17,11 @@ export const KOLONE = [
   'rok_placanja', 'datum_naplate', 'status', 'nacrt_id', 'napomena',
 ];
 const STATUSI = ['izdata', 'stornirana'];
+
+// Oznaka u napomeni, kao valutna klauzula i storno; limiti po njoj izuzimaju red iz PDV prometa.
+export const INOSTRANSTVO = 'mesto prometa u inostranstvu';
+// Cela stavka napomene, ne podniz: preneta slobodna napomena ne sme slučajno da izuzme red.
+export const uInostranstvu = (r) => (r.napomena ?? '').split('; ').includes(INOSTRANSTVO);
 
 function polje(v) {
   const s = String(v ?? '');
@@ -131,6 +137,21 @@ export function oznaciNaplatu(putanja, broj, datum) {
   });
 }
 
+// Za redove upisane pre nego što je nacrt imao mesto_prometa.
+export function oznaciInostranstvo(putanja, broj) {
+  return podLockom(putanja, () => {
+    const redovi = ucitaj(putanja);
+    const red = redovi.find((r) => r.broj_fakture === broj);
+    if (!red) throw new Error(`faktura ${broj} nije u KPO`);
+    if (red.status === 'stornirana') throw new Error(`faktura ${broj} je stornirana`);
+    if (uPare(red.prihod_proizvodi_rsd || '0') !== 0) throw new Error(`faktura ${broj} ima prihod od proizvoda; oznaka važi samo za usluge`);
+    if (uInostranstvu(red)) return { status: 'vec-oznacena' };
+    red.napomena = [red.napomena, INOSTRANSTVO].filter(Boolean).join('; ');
+    upisi(putanja, redovi);
+    return { status: 'oznaceno' };
+  });
+}
+
 // Pet propisanih kolona KPO-a (propis:kpo.kolone) kao HTML za štampu; stornirane se vide, ali ne ulaze u zbir.
 export function izvozHtml(redovi, naslov) {
   const e = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -165,8 +186,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const rezultat =
       komanda === 'sledeci' ? { broj: sledeciBroj(ucitaj(putanja), Number(a)) } :
       komanda === 'naplata' ? oznaciNaplatu(putanja, a, b) :
+      komanda === 'inostranstvo' ? oznaciInostranstvo(putanja, a) :
       komanda === 'izvoz' ? (writeFileSync(a, izvozHtml(ucitaj(putanja), `KPO knjiga — ${basename(putanja, '.csv')}`)), { izvoz: a }) :
-      (() => { throw new Error('komanda: sledeci | naplata | izvoz'); })();
+      (() => { throw new Error('komanda: sledeci | naplata | inostranstvo | izvoz'); })();
     console.log(JSON.stringify(rezultat, null, 2));
   } catch (e) {
     console.error(`kpo: ${e.message}`);

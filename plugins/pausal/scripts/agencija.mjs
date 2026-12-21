@@ -40,6 +40,9 @@ export function proveriAgenciju(a) {
   if (a.osiguranje && !['samostalan', 'zaposlen'].includes(a.osiguranje)) greske.push('osiguranje mora biti samostalan ili zaposlen');
   if (a.datum_registracije && !/^\d{4}-\d{2}-\d{2}$/.test(a.datum_registracije)) greske.push('datum_registracije mora biti YYYY-MM-DD');
   if (a.rok_placanja_dana !== undefined && !(Number.isInteger(a.rok_placanja_dana) && a.rok_placanja_dana > 0)) greske.push('rok_placanja_dana mora biti ceo broj dana');
+  if (a.potpis !== undefined && (typeof a.potpis !== 'string' || !/\.(png|jpe?g)$/i.test(a.potpis) || /^([/\\]|[A-Za-z]:)/.test(a.potpis) || a.potpis.split(/[/\\]/).includes('..'))) {
+    greske.push('potpis mora biti putanja do PNG ili JPEG slike unutar radnog prostora (npr. Sabloni/potpis.png)');
+  }
   const racuni = a.racuni ?? [];
   const rsd = racuni.find((r) => r.valuta === 'RSD');
   if (!rsd) greske.push('nedostaje RSD račun');
@@ -50,6 +53,7 @@ export function proveriAgenciju(a) {
     } else {
       if (!r.iban || !r.swift) greske.push(`${r.valuta} račun traži iban i swift`);
       else if (!ibanKontrola(r.iban)) upozorenja.push(`IBAN za ${r.valuta} ne prolazi kontrolni broj; proveri ga`);
+      if (r.troskovi !== undefined && !['SHA', 'OUR', 'BEN'].includes(r.troskovi)) greske.push(`${r.valuta} račun: troskovi mora biti SHA, OUR ili BEN`);
     }
   }
   return { greske, upozorenja };

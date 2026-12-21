@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KOLONE, citajCsv, pisiCsv, sledeciBroj, finalizuj, storniraj, oznaciNaplatu, izvozHtml, ucitaj } from '../plugins/pausal/scripts/kpo.mjs';
+import { KOLONE, citajCsv, pisiCsv, sledeciBroj, finalizuj, storniraj, oznaciNaplatu, oznaciInostranstvo, uInostranstvu, INOSTRANSTVO, izvozHtml, ucitaj } from '../plugins/pausal/scripts/kpo.mjs';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'kpo test '));
 
@@ -119,4 +119,20 @@ test('citajCsv odbija nezatvoren navodnik i pogrešan broj polja, a prihvata BOM
   const kratak = dobar.split('\n').map((l, i) => (i === 1 ? l.split(';').slice(0, 5).join(';') : l)).join('\n');
   assert.throws(() => citajCsv(kratak), /polja umesto/);
   assert.throws(() => citajCsv(dobar.replace('Razvoj softvera', 'Razvoj "softvera"')), /navodnik usred polja|posle zatvorenog/);
+});
+
+test('oznaciInostranstvo dopisuje oznaku uz postojeću napomenu, jednom', () => {
+  const f = join(folder(), 'kpo-2026.csv');
+  finalizuj(f, red('2026-1', 'a'));
+  assert.equal(oznaciInostranstvo(f, '2026-1').status, 'oznaceno');
+  assert.equal(oznaciInostranstvo(f, '2026-1').status, 'vec-oznacena');
+  const [r] = ucitaj(f);
+  assert.equal(r.napomena, `sa "navodnicima"; ${INOSTRANSTVO}`);
+  assert.ok(uInostranstvu(r));
+  assert.throws(() => oznaciInostranstvo(f, '2026-9'), /nije u KPO/);
+  finalizuj(f, red('2026-2', 'b', { prihod_proizvodi_rsd: '1.00', prihod_usluge_rsd: '719217.69' }));
+  assert.throws(() => oznaciInostranstvo(f, '2026-2'), /proizvoda/);
+  finalizuj(f, red('2026-3', 'c'));
+  storniraj(f, '2026-3', 'greška');
+  assert.throws(() => oznaciInostranstvo(f, '2026-3'), /stornirana/);
 });

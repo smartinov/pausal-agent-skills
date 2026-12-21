@@ -7,8 +7,9 @@
 <style>
   @page { size: A4; margin: 16mm 16mm 14mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; color: #202326; font: 9.5pt/1.4 Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; }
-  h1 { margin: 0; font-size: 22pt; letter-spacing: .02em; }
+  body { margin: 0; color: #202326; font: 9.5pt/1.4 Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; min-height: 266mm; }
+  h1 { margin: 0; font-size: 19pt; letter-spacing: .02em; }
+  header h1 + .muted { font-size: 12pt; font-weight: 700; color: #202326; }
   .muted { color: #60666b; }
   .label { margin-bottom: 1.5mm; color: #60666b; font-size: 7.5pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
@@ -18,19 +19,29 @@
   table { width: 100%; border-collapse: collapse; }
   .meta td { padding: .8mm 0; vertical-align: top; }
   .meta td:first-child { width: 58mm; color: #60666b; white-space: nowrap; }
+  /* Rok plaćanja je uvek pretposlednji red, ispred poziva na broj. */
+  .meta tr:nth-last-child(2) td { font-weight: 700; color: #202326; }
   .items { margin-top: 6mm; }
-  .items th { padding: 2mm 1.5mm; border-bottom: .75pt solid #202326; color: #50565b; font-size: 7.5pt; text-align: left; text-transform: uppercase; }
+  .items th { padding: 2mm 1.5mm; border-bottom: .75pt solid #202326; color: #50565b; font-size: 7.5pt; text-align: left; text-transform: uppercase; vertical-align: bottom; white-space: nowrap; }
+  .items th .en { display: block; font-weight: 400; color: #7a8086; }
   .items td { padding: 2mm 1.5mm; border-bottom: .5pt solid #d8dcdf; vertical-align: top; }
   .items th:first-child, .items td:first-child { padding-left: 0; }
   .items th:last-child, .items td:last-child { padding-right: 0; }
   .num { text-align: right !important; white-space: nowrap; }
-  .totals { width: 80mm; margin: 3mm 0 0 auto; }
+  .totals { width: 95mm; margin: 3mm 0 0 auto; }
   .totals td { padding: 1mm 0; white-space: nowrap; }
+  .totals td.num { padding-left: 5mm; }
   .totals td:first-child { color: #60666b; }
-  .totals .grand td { padding-top: 2mm; border-top: 1pt solid #202326; font-weight: 700; font-size: 12pt; }
-  .note { margin-top: 5mm; padding-top: 2.5mm; border-top: .5pt solid #d8dcdf; color: #50565b; font-size: 8.5pt; }
-  .note p { margin: 0 0 1.5mm; }
-  footer { margin-top: 8mm; font-size: 8pt; }
+  .totals tr:not(.grand) td { font-size: 8.5pt; color: #60666b; }
+  .totals .grand td { padding-top: 2mm; border-top: 1pt solid #202326; font-weight: 700; font-size: 12pt; color: #202326; }
+  .totals .grand .num { font-size: 14pt; }
+  .note { margin-top: 5mm; padding-top: 2.5mm; border-top: .5pt solid #d8dcdf; color: #40464b; font-size: 9pt; line-height: 1.4; }
+  .note p { margin: 0 0 2mm; }
+  .note p:has(> strong) { margin-top: 2mm; font-size: 9.5pt; color: #202326; }
+  .sig { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; margin-top: auto; padding-top: 8mm; font-size: 8pt; }
+  .sig .line { flex: 0 0 52mm; text-align: center; }
+  .sig img { display: block; height: 14mm; margin: 0 auto 1mm; }
+  .sig .line span { display: block; padding-top: 1.5mm; border-top: .5pt solid #70767b; }
 </style>
 </head>
 <body>
@@ -66,6 +77,17 @@
   {{PLACANJE}}
 </div>
 
-<footer class="muted">{{PODNOZJE}}</footer>
+<div class="sig">
+  <footer class="muted">{{PODNOZJE}}</footer>
+  {{POTPIS}}
+</div>
+
+<script>
+  // Dvojezično zaglavlje tabele „Opis / Description" deli se u dva reda pri štampi.
+  document.querySelectorAll('.items th').forEach((th) => {
+    const m = th.textContent.match(/^(.*?) \/ (.*?)( \([A-Z]{3}\))?$/);
+    if (m) th.innerHTML = `${m[1]}${m[3] ?? ''}<span class="en">${m[2]}</span>`;
+  });
+</script>
 </body>
 </html>
