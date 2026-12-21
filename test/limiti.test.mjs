@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsiraj } from '../plugins/pausal/scripts/propisi.mjs';
 import { stanje } from '../plugins/pausal/scripts/limiti.mjs';
+import { INOSTRANSTVO } from '../plugins/pausal/scripts/kpo.mjs';
 
 const propisi = parsiraj(`| ID | Pravilo | Vrednost | Period | Važi za | Primena od | Primena do | Izvor | Status | Provereno | Revizija |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -69,4 +70,29 @@ test('stanje bez sada koristi stvarni današnji datum; nedostajuća tekuća godi
   const s = stanje([], istekao, { danas: '2026-08-15', godine: [2025] });
   assert.match(s.pdv.nepotpuno, /2026/);
   assert.match(s.pausal.nepotpuno, /2026/);
+});
+
+test('PDV: promet u inostranstvu je izuzet samo uz provereno pravilo; paušal ga uvek računa', () => {
+  const sa = parsiraj(`| ID | Pravilo | Vrednost | Period | Važi za | Primena od | Primena do | Izvor | Status | Provereno | Revizija |
+|---|---|---|---|---|---|---|---|---|---|---|
+| limit.pausal | x | 600000000 | kalendarska-godina | svi | 2026-01-01 | | Zakon | verified | 2026-09-30 | 2027-01-31 |
+| limit.pdv | x | 800000000 | klizecih-12-meseci | svi | 2026-01-01 | | Zakon | verified | 2026-09-30 | 2027-01-31 |
+| limit.pdv-inostranstvo | x | | klizecih-12-meseci | svi | 2026-01-01 | | Zakon | verified | 2026-12-21 | 2027-01-31 |
+`);
+  const redovi = [
+    r('2026-11-01', '1000.00'),
+    { ...r('2026-12-31', '2967786.36', 'bb'), napomena: `${INOSTRANSTVO}` },
+    { ...r('2026-12-01', '500.00', 'cc'), napomena: `valutna klauzula, plaćanje u RSD; ${INOSTRANSTVO}` },
+  ];
+  const s = stanje(redovi, sa, { danas: '2026-12-31', sada: '2026-12-21' });
+  assert.equal(s.pdv.promet, 100000);
+  assert.equal(s.pdv.inostranstvo.promet, 296828636);
+  assert.equal(s.pdv.inostranstvo.izuzet, true);
+  assert.equal(s.pausal.promet, 296928636);
+  assert.match(s.pdv.napomena, /izuzet/);
+
+  const bez = stanje(redovi, propisi, { danas: '2026-12-31' });
+  assert.equal(bez.pdv.promet, 296928636);
+  assert.equal(bez.pdv.inostranstvo.izuzet, false);
+  assert.match(bez.pdv.napomena, /NIJE izuzet/);
 });

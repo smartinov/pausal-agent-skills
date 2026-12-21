@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { uPare, izPara, formatRsd, preracunaj } from './novac.mjs';
-import { finalizuj, storniraj, ucitaj } from './kpo.mjs';
+import { finalizuj, storniraj, ucitaj, INOSTRANSTVO } from './kpo.mjs';
 import { proveriAgenciju } from './agencija.mjs';
 import { izaberi, parsiraj, danasLokalno, PUTANJA } from './propisi.mjs';
 
@@ -49,6 +49,13 @@ export function proveriNacrt(n) {
   else if (k.tip !== 'b2b') g.push('kupac.tip mora biti b2b');
   for (const p of ['naziv', 'adresa', 'mesto']) if (!k[p]) g.push(`kupac.${p} nedostaje`);
   if (!k.pib && !k.vat_id) g.push('kupac traži pib (domaći) ili vat_id (strani)');
+  if (n.mesto_prometa !== undefined) {
+    if (n.mesto_prometa !== 'inostranstvo') g.push('mesto_prometa može biti samo inostranstvo (propis:limit.pdv-inostranstvo)');
+    else {
+      if (k.pib || !k.drzava || /^(srbija|serbia|rs)$/i.test(k.drzava.trim())) g.push('mesto_prometa inostranstvo traži stranog kupca: kupac.drzava van Srbije i bez domaćeg pib');
+      if ((n.stavke ?? []).some((s) => s.vrsta === 'proizvod')) g.push('mesto_prometa inostranstvo važi samo za usluge; za proizvode mesto prometa određuje drugo pravilo');
+    }
+  }
   if (!Array.isArray(n.stavke) || n.stavke.length === 0) g.push('faktura mora imati bar jednu stavku');
   else n.stavke.forEach((s, i) => {
     if (!s.opis) g.push(`stavka ${i + 1}: nedostaje opis`);
@@ -245,7 +252,8 @@ export function finalizujNacrt(ws, n, { propisi } = {}) {
     klijent: n.klijent, opis: stavke.map((s) => s.opis).join('; '),
     valuta: n.valuta, iznos_valuta: izPara(ukupno), kurs_nbs: n.kurs ?? '', kursna_lista: n.kursna_lista ?? '',
     prihod_proizvodi_rsd: izPara(proizvodiRsd), prihod_usluge_rsd: izPara(ukupnoRsd - proizvodiRsd), ukupno_rsd: izPara(ukupnoRsd),
-    rok_placanja: n.rok_placanja, datum_naplate: '', status: 'izdata', nacrt_id: id, napomena: n.placanje === 'RSD' ? 'valutna klauzula, plaćanje u RSD' : '',
+    rok_placanja: n.rok_placanja, datum_naplate: '', status: 'izdata', nacrt_id: id,
+    napomena: [n.placanje === 'RSD' && 'valutna klauzula, plaćanje u RSD', n.mesto_prometa === 'inostranstvo' && INOSTRANSTVO].filter(Boolean).join('; '),
   };
   mkdirSync(join(ws, 'Finansije', 'KPO'), { recursive: true });
   return finalizuj(p.kpo, red, () => {

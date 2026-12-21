@@ -162,6 +162,21 @@ test('valutna klauzula: cena u EUR, plaćanje u RSD na dinarski račun, KPO u EU
   assert.match(red.napomena, /RSD/);
 });
 
+test('mesto prometa u inostranstvu: samo strani kupac i usluge, oznaka ide u KPO napomenu', () => {
+  const n = { ...nacrt(), mesto_prometa: 'inostranstvo' };
+  assert.deepEqual(proveriNacrt(n), []);
+  assert.match(proveriNacrt({ ...n, mesto_prometa: 'srbija' }).join(' '), /samo inostranstvo/);
+  assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, drzava: 'Srbija' } }).join(' '), /stranog kupca/);
+  assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, drzava: '' } }).join(' '), /stranog kupca/);
+  assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, pib: '100000000' } }).join(' '), /stranog kupca/);
+  assert.match(proveriNacrt({ ...n, stavke: [{ ...n.stavke[0], vrsta: 'proizvod' }] }).join(' '), /samo za usluge/);
+  const ws = radniProstor();
+  napraviNacrt(ws, n, { pdf: lazniPdf });
+  finalizujNacrt(ws, n);
+  const [red] = ucitaj(join(ws, 'Finansije', 'KPO', 'kpo-2026.csv'));
+  assert.equal(red.napomena, 'mesto prometa u inostranstvu');
+});
+
 test('nov radni prostor iz template-a nema unapred donetu odluku o kursu', async () => {
   const { napravi } = await import('../plugins/pausal/scripts/init.mjs');
   const ws = join(mkdtempSync(join(tmpdir(), 'nov ')), 'agencija');
