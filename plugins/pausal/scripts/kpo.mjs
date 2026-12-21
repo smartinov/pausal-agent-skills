@@ -20,7 +20,8 @@ const STATUSI = ['izdata', 'stornirana'];
 
 // Oznaka u napomeni, kao valutna klauzula i storno; limiti po njoj izuzimaju red iz PDV prometa.
 export const INOSTRANSTVO = 'mesto prometa u inostranstvu';
-export const uInostranstvu = (r) => (r.napomena ?? '').includes(INOSTRANSTVO);
+// Cela stavka napomene, ne podniz: preneta slobodna napomena ne sme slučajno da izuzme red.
+export const uInostranstvu = (r) => (r.napomena ?? '').split('; ').includes(INOSTRANSTVO);
 
 function polje(v) {
   const s = String(v ?? '');
@@ -142,6 +143,8 @@ export function oznaciInostranstvo(putanja, broj) {
     const redovi = ucitaj(putanja);
     const red = redovi.find((r) => r.broj_fakture === broj);
     if (!red) throw new Error(`faktura ${broj} nije u KPO`);
+    if (red.status === 'stornirana') throw new Error(`faktura ${broj} je stornirana`);
+    if (uPare(red.prihod_proizvodi_rsd || '0') !== 0) throw new Error(`faktura ${broj} ima prihod od proizvoda; oznaka važi samo za usluge`);
     if (uInostranstvu(red)) return { status: 'vec-oznacena' };
     red.napomena = [red.napomena, INOSTRANSTVO].filter(Boolean).join('; ');
     upisi(putanja, redovi);

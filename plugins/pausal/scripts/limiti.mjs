@@ -54,13 +54,14 @@ export function stanje(kpo, propisi, { danas, sada = danasLokalno(), okolnosti =
   const pausal = limit(promet, izaberi(propisi, 'propis:limit.pausal', { datum: danas, danas: sada, okolnosti }), { projekcija });
   pausal.upozorenje = pausal.prag !== null && (pausal.udeoBp >= UPOZORENJE_BP || projekcija > pausal.prag);
 
-  // Bez proverenog pravila promet u inostranstvu ostaje u PDV prometu, pa je procena na strani opreza.
+  // Pravilo se bira po datumu prometa svakog reda; bez proverenog pravila red ostaje u PDV prometu (oprez).
+  const oznaceni = zadnjih12.filter(uInostranstvu);
+  const neizuzeti = oznaceni.filter((r) => izaberi(propisi, 'propis:limit.pdv-inostranstvo', { datum: r.datum_prometa, danas: sada, okolnosti }).status !== 'ok');
+  const izuzeti = oznaceni.filter((r) => !neizuzeti.includes(r));
   const ino = izaberi(propisi, 'propis:limit.pdv-inostranstvo', { datum: danas, danas: sada, okolnosti });
-  const izuzmi = ino.status === 'ok';
-  const inostranstvo = zbir(zadnjih12.filter(uInostranstvu));
-  const pdv = limit(zbir(izuzmi ? zadnjih12.filter((r) => !uInostranstvu(r)) : zadnjih12), izaberi(propisi, 'propis:limit.pdv', { datum: danas, danas: sada, okolnosti }), {
-    inostranstvo: { citat: 'propis:limit.pdv-inostranstvo', status: ino.status, razlog: ino.razlog, promet: inostranstvo, izuzet: izuzmi },
-    napomena: `${izuzmi ? 'promet sa mestom u inostranstvu je izuzet' : 'promet sa mestom u inostranstvu NIJE izuzet (pravilo nije provereno)'}; isključenje prometa opreme i objekata nije primenjeno automatski`,
+  const pdv = limit(zbir(zadnjih12) - zbir(izuzeti), izaberi(propisi, 'propis:limit.pdv', { datum: danas, danas: sada, okolnosti }), {
+    inostranstvo: { citat: 'propis:limit.pdv-inostranstvo', status: ino.status, razlog: ino.razlog, izuzet: zbir(izuzeti), nije_izuzet: zbir(neizuzeti) },
+    napomena: `${neizuzeti.length ? 'deo prometa sa mestom u inostranstvu NIJE izuzet (pravilo nije provereno za njegov datum prometa)' : 'promet sa mestom u inostranstvu je izuzet'}; isključenje prometa opreme i objekata nije primenjeno automatski`,
   });
   pdv.upozorenje = pdv.prag !== null && pdv.udeoBp >= UPOZORENJE_BP;
   const nedostaju = godine ? [Number(godina) - 1, Number(godina)].filter((g) => !godine.includes(g)) : [];

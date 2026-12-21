@@ -38,7 +38,7 @@ test('potpis je PNG ili JPEG unutar radnog prostora', () => {
   const sa = (potpis) => proveriAgenciju({ ...primer, potpis }).greske;
   assert.deepEqual(sa('Sabloni/potpis.png'), []);
   assert.deepEqual(sa('potpis.JPEG'), []);
-  for (const los of ['/Users/x/potpis.png', 'C:\\potpis.png', '../potpis.png', 'Sabloni/../../potpis.png', 'Sabloni\\..\\potpis.png', 'potpis.gif', 'potpis.png.txt']) {
+  for (const los of [42, '/Users/x/potpis.png', 'C:\\potpis.png', '../potpis.png', 'Sabloni/../../potpis.png', 'Sabloni\\..\\potpis.png', 'potpis.gif', 'potpis.png.txt']) {
     assert.match(sa(los).join(' '), /potpis/, los);
   }
 });

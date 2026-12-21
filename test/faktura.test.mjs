@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { izracunaj, proveriNacrt, nacrtId, renderuj, napraviNacrt, finalizujNacrt, oporavak, proveriPravila } from '../plugins/pausal/scripts/faktura.mjs';
@@ -167,13 +167,19 @@ test('mesto prometa u inostranstvu: samo strani kupac i usluge, oznaka ide u KPO
   assert.deepEqual(proveriNacrt(n), []);
   assert.match(proveriNacrt({ ...n, mesto_prometa: 'srbija' }).join(' '), /samo inostranstvo/);
   assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, drzava: 'Srbija' } }).join(' '), /stranog kupca/);
-  assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, drzava: '' } }).join(' '), /stranog kupca/);
+  for (const drzava of ['', '  ', 'SRB', 'RS', 'Republika Srbija', 'Republic of Serbia', 'Србија', 'Republika Србија', 42]) {
+    assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, drzava } }).join(' '), /stranog kupca/, String(drzava));
+  }
   assert.match(proveriNacrt({ ...n, kupac: { ...n.kupac, pib: '100000000' } }).join(' '), /stranog kupca/);
   assert.match(proveriNacrt({ ...n, stavke: [{ ...n.stavke[0], vrsta: 'proizvod' }] }).join(' '), /samo za usluge/);
   const html = renderuj(readFileSync(sablon, 'utf8'), n, agencija);
-  assert.ok(html.indexOf('čl. 12 st. 4') < html.indexOf('Obveznik nije u sistemu PDV-a.'), 'napomena o mestu prometa ide pre korisnikovih');
+  assert.ok(html.indexOf('sedište primaoca u inostranstvu') < html.indexOf('Obveznik nije u sistemu PDV-a.'), 'napomena o mestu prometa ide pre korisnikovih');
   assert.ok(html.includes('recipient&#39;s seat abroad'));
-  assert.ok(!renderuj(readFileSync(sablon, 'utf8'), nacrt(), agencija).includes('čl. 12 st. 4'));
+  assert.ok(!renderuj(readFileSync(sablon, 'utf8'), nacrt(), agencija).includes('sedište primaoca'));
+  // Bez proverenog pravila za datum prometa nacrt se ne pravi.
+  assert.throws(() => proveriPravila(radniProstor(), { ...n, valuta: 'RSD', kurs: undefined, kursna_lista: undefined }, parsiraj('')), /limit\.pdv-inostranstvo je NEPROVERENO/);
+  // Stari šablon bez {{POTPIS}} i dalje radi.
+  assert.ok(renderuj('<p>{{BROJ}}</p>{{NAPOMENE}}', n, agencija).startsWith('<p>2026-1</p>'));
   const ws = radniProstor();
   napraviNacrt(ws, n, { pdf: lazniPdf });
   finalizujNacrt(ws, n);
@@ -196,6 +202,12 @@ test('potpisni blok: bez polja ga nema; slika se ugrađuje kao data URI; neposto
   assert.ok(html.includes(`<img src="data:image/png;base64,${Buffer.from('png').toString('base64')}" alt=""><span>Petar &lt;Petrović&gt;, preduzetnik</span>`));
   writeFileSync(join(ws, 'agencija.json'), JSON.stringify({ ...agencija, potpis: 'Sabloni/nema.jpg' }));
   assert.throws(() => napraviNacrt(ws, nacrt(), { pdf: lazniPdf }), /nema\.jpg ne postoji/);
+  if (process.platform === 'win32') return; // simbolički link na Windows-u traži posebna prava
+  const spolja = join(mkdtempSync(join(tmpdir(), 'van ')), 'tajna.png');
+  writeFileSync(spolja, 'x');
+  symlinkSync(spolja, join(ws, 'Sabloni', 'link.png'));
+  writeFileSync(join(ws, 'agencija.json'), JSON.stringify({ ...agencija, potpis: 'Sabloni/link.png' }));
+  assert.throws(() => napraviNacrt(ws, nacrt(), { pdf: lazniPdf }), /van radnog prostora/);
 });
 
 test('nov radni prostor iz template-a nema unapred donetu odluku o kursu', async () => {

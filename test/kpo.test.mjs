@@ -130,4 +130,9 @@ test('oznaciInostranstvo dopisuje oznaku uz postojeću napomenu, jednom', () => 
   assert.equal(r.napomena, `sa "navodnicima"; ${INOSTRANSTVO}`);
   assert.ok(uInostranstvu(r));
   assert.throws(() => oznaciInostranstvo(f, '2026-9'), /nije u KPO/);
+  finalizuj(f, red('2026-2', 'b', { prihod_proizvodi_rsd: '1.00', prihod_usluge_rsd: '719217.69' }));
+  assert.throws(() => oznaciInostranstvo(f, '2026-2'), /proizvoda/);
+  finalizuj(f, red('2026-3', 'c'));
+  storniraj(f, '2026-3', 'greška');
+  assert.throws(() => oznaciInostranstvo(f, '2026-3'), /stornirana/);
 });

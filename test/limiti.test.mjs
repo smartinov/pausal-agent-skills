@@ -86,13 +86,23 @@ test('PDV: promet u inostranstvu je izuzet samo uz provereno pravilo; paušal ga
   ];
   const s = stanje(redovi, sa, { danas: '2026-12-31', sada: '2026-12-21' });
   assert.equal(s.pdv.promet, 100000);
-  assert.equal(s.pdv.inostranstvo.promet, 296828636);
-  assert.equal(s.pdv.inostranstvo.izuzet, true);
+  assert.equal(s.pdv.inostranstvo.izuzet, 296828636);
+  assert.equal(s.pdv.inostranstvo.nije_izuzet, 0);
   assert.equal(s.pausal.promet, 296928636);
-  assert.match(s.pdv.napomena, /izuzet/);
+  assert.match(s.pdv.napomena, /je izuzet/);
 
   const bez = stanje(redovi, propisi, { danas: '2026-12-31' });
   assert.equal(bez.pdv.promet, 296928636);
-  assert.equal(bez.pdv.inostranstvo.izuzet, false);
+  assert.equal(bez.pdv.inostranstvo.nije_izuzet, 296828636);
   assert.match(bez.pdv.napomena, /NIJE izuzet/);
+
+  // Red pre „Primena od" ostaje u PDV prometu i kad je izveštaj posle tog datuma.
+  const stari = [{ ...r('2025-12-15', '700.00', 'bb'), napomena: INOSTRANSTVO }, { ...r('2026-01-10', '300.00', 'bb'), napomena: INOSTRANSTVO }];
+  const jan = stanje(stari, sa, { danas: '2026-01-20', sada: '2026-12-21' });
+  assert.equal(jan.pdv.promet, 70000);
+  assert.equal(jan.pdv.inostranstvo.nije_izuzet, 70000);
+
+  // Podniz u slobodnoj napomeni nije oznaka.
+  const slobodna = stanje([{ ...r('2026-11-01', '100.00'), napomena: 'proveriti mesto prometa u inostranstvu?' }], sa, { danas: '2026-12-31', sada: '2026-12-21' });
+  assert.equal(slobodna.pdv.promet, 10000);
 });

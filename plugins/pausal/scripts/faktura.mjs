@@ -9,8 +9,8 @@
 //   node faktura.mjs storniraj <radni-prostor> <broj> <razlog>
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { uPare, izPara, formatRsd, preracunaj } from './novac.mjs';
 import { finalizuj, storniraj, ucitaj, INOSTRANSTVO } from './kpo.mjs';
@@ -18,6 +18,13 @@ import { proveriAgenciju } from './agencija.mjs';
 import { izaberi, parsiraj, danasLokalno, PUTANJA } from './propisi.mjs';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+// Nepoznata ili prazna država nije inostranstvo; Srbija u bilo kom pismu ili skraćenici jeste domaća.
+function uInostranstvu(drzava) {
+  if (typeof drzava !== 'string') return false;
+  const d = drzava.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  return d !== '' && !/^(rs|srb)$|srbij|serbi|србиј|сербиј/.test(d);
+}
 
 export function izracunaj(n) {
   const stavke = n.stavke.map((s) => {
@@ -52,7 +59,7 @@ export function proveriNacrt(n) {
   if (n.mesto_prometa !== undefined) {
     if (n.mesto_prometa !== 'inostranstvo') g.push('mesto_prometa može biti samo inostranstvo (propis:limit.pdv-inostranstvo)');
     else {
-      if (k.pib || !k.drzava || /^(srbija|serbia|rs)$/i.test(k.drzava.trim())) g.push('mesto_prometa inostranstvo traži stranog kupca: kupac.drzava van Srbije i bez domaćeg pib');
+      if (k.pib || !uInostranstvu(k.drzava)) g.push('mesto_prometa inostranstvo traži stranog kupca: kupac.drzava van Srbije i bez domaćeg pib');
       if ((n.stavke ?? []).some((s) => s.vrsta === 'proizvod')) g.push('mesto_prometa inostranstvo važi samo za usluge; za proizvode mesto prometa određuje drugo pravilo');
     }
   }
@@ -125,7 +132,7 @@ export function renderuj(sablon, n, a, { potpis } = {}) {
     ].join(''),
     NAPOMENE: [
       // propis:limit.pdv-inostranstvo; obrnuti obračun po pravu zemlje kupca korisnik dodaje u napomene.
-      ...(n.mesto_prometa === 'inostranstvo' ? [L('Mesto prometa je sedište primaoca u inostranstvu (čl. 12 st. 4 Zakona o PDV).', "Place of supply: the recipient's seat abroad (Art. 12(4) Serbian VAT Act).")] : []),
+      ...(n.mesto_prometa === 'inostranstvo' ? [L('Mesto prometa usluge je sedište primaoca u inostranstvu.', "Place of supply: the recipient's seat abroad.")] : []),
       ...(n.napomene ?? []),
     ].map((t) => `<p>${esc(t)}</p>`).join(''),
     PLACANJE: [
@@ -201,12 +208,16 @@ function agencija(ws, n) {
 // Pravilo koje nije provereno, a opisuje praksu, prolazi samo uz odluku korisnika
 // označenu sa odluka:<id> u Memory/odluke.md; disputed, istekla revizija i nepostojeći red blokiraju.
 export function proveriPravila(ws, n, propisi = parsiraj(readFileSync(PUTANJA, 'utf8'))) {
-  const potrebna = n.valuta !== 'RSD' ? ['propis:kpo.kurs-datum'] : [];
+  const potrebna = [
+    ...(n.valuta !== 'RSD' ? ['propis:kpo.kurs-datum'] : []),
+    ...(n.mesto_prometa === 'inostranstvo' ? ['propis:limit.pdv-inostranstvo'] : []),
+  ];
   const odlukePut = join(ws, 'Memory', 'odluke.md');
   const odluke = existsSync(odlukePut) ? readFileSync(odlukePut, 'utf8') : '';
   const napomene = [];
   for (const citat of potrebna) {
-    const r = izaberi(propisi, citat, { datum: n.datum_izdavanja, danas: danasLokalno(), okolnosti: { kupac: n.kupac?.tip } });
+    const datum = citat === 'propis:limit.pdv-inostranstvo' ? n.datum_prometa : n.datum_izdavanja;
+    const r = izaberi(propisi, citat, { datum, danas: danasLokalno(), okolnosti: { kupac: n.kupac?.tip } });
     if (r.status === 'ok') continue;
     const istekao = r.red?.revizija && !(r.red.revizija > danasLokalno());
     if (r.red?.status === 'unverified' && !istekao && odluke.includes(`odluka:${r.id}`)) { napomene.push(`${citat}: NEPROVERENO, primenjena odluka iz odluke.md`); continue; }
@@ -219,6 +230,9 @@ function potpisUri(ws, a) {
   if (!a.potpis) return '';
   const put = join(ws, a.potpis);
   if (!existsSync(put)) throw new Error(`agencija.json: potpis ${a.potpis} ne postoji u radnom prostoru`);
+  // Simbolički link ne sme da uvuče fajl van radnog prostora u HTML fakture.
+  const koren = realpathSync(ws);
+  if (!realpathSync(put).startsWith(koren + sep)) throw new Error(`agencija.json: potpis ${a.potpis} vodi van radnog prostora`);
   const tip = /\.png$/i.test(a.potpis) ? 'image/png' : 'image/jpeg';
   return `data:${tip};base64,${readFileSync(put).toString('base64')}`;
 }
